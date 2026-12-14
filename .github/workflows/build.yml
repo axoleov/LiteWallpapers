@@ -1,0 +1,52 @@
+name: Build LiteWallpapers
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Generate icon
+        working-directory: winapp
+        run: node makeicon.cjs app.ico
+
+      - name: Compile resources
+        working-directory: winapp
+        run: rc /nologo /fo app.res app.rc
+
+      - name: Compile
+        working-directory: winapp
+        shell: cmd
+        run: >
+          cl /nologo /utf-8 /O1 /Os /GL /GS- /MT /W3 /DUNICODE /D_UNICODE main.cpp app.res
+          /Fe:LiteWallpapers.exe
+          /link /SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF /LTCG /MANIFEST:EMBED /INCREMENTAL:NO
+
+      - name: Show size
+        shell: pwsh
+        run: Get-Item winapp/LiteWallpapers.exe | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LiteWallpapers
+          path: winapp/LiteWallpapers.exe
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v1.0.${{ github.run_number }}"
+          gh release create $tag winapp/LiteWallpapers.exe --title "LiteWallpapers $tag" --notes "Download **LiteWallpapers.exe** and run it. No installation needed." --latest
